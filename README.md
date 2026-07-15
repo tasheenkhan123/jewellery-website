@@ -1,36 +1,250 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VESPER — Fine Jewelry E-Commerce Website
 
-## Getting Started
+This document is written for a **non-technical person** taking this project live. It explains, in plain language: what has already been built, what you still need to provide, and the exact steps to get the site online and taking real orders.
 
-First, run the development server:
+You do not need to know how to code to follow this guide. Where a step requires a computer terminal (a text-based command window), the exact commands to copy and paste are given.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Table of contents
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. [What this website already does](#1-what-this-website-already-does)
+2. [What you need to provide before this can go live](#2-what-you-need-to-provide-before-this-can-go-live)
+3. [Glossary — plain-English definitions of the technical words below](#3-glossary)
+4. [Step-by-step: deploying the website](#4-step-by-step-deploying-the-website)
+5. [Step-by-step: connecting Stripe (payments)](#5-step-by-step-connecting-stripe-payments)
+6. [Step-by-step: connecting Resend (order emails)](#6-step-by-step-connecting-resend-order-emails)
+7. [Adding your real product photos](#7-adding-your-real-product-photos)
+8. [Using the admin panel day to day](#8-using-the-admin-panel-day-to-day)
+9. [What is deliberately NOT included](#9-what-is-deliberately-not-included)
+10. [If something goes wrong](#10-if-something-goes-wrong)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 1. What this website already does
 
-To learn more about Next.js, take a look at the following resources:
+The code in this repository is a complete, working online jewelry store. Nothing described below needs to be built — it already works. What's missing is *your* real business details (photos, payment account, email account), which no developer can supply on your behalf.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### For your customers (the public website)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- A home page, a shop/collection page (with filtering by Rings / Necklaces / Earrings), and a detail page for every piece.
+- Each piece can have multiple options (e.g. ring sizes, or chain lengths), each tracked separately in stock. When a specific size sells out, only that size becomes unavailable — the piece itself stays visible, marked "Sold," rather than disappearing.
+- A shopping bag that holds multiple items and remembers its contents even if the customer closes the tab.
+- Secure checkout via **Stripe** — the industry-standard payment processor also used by Apple Pay and most major retailers. Card numbers are typed directly into Stripe's own secure page; they never pass through or get stored on your website.
+- Optional customer accounts: a visitor can check out as a guest (no account needed), or create an account to see their past orders and keep a personal "wishlist" of pieces they like. Both paths work independently.
+- Account features: sign up, log in, log out, "forgot password" email recovery, and an email confirmation step after signup.
+- Editable content pages for your brand story, materials/craft information, and shipping & returns policy (see Section 8 — you write and edit these yourself, no developer needed).
+- Designed to work well on phones as well as desktop computers.
 
-## Deploy on Vercel
+### For you (the admin panel, at `/admin`)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A private, password-protected control panel only you can access. From it you can:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Add, edit, publish/unpublish, or delete products — set the name, description, price, category, photo, and available sizes/lengths with their own stock counts.
+- View every order that comes in, see its contents and shipping address, and mark it as Shipped (which automatically emails the customer a tracking number) or Delivered/Cancelled.
+- Edit the three content pages mentioned above, at any time, without needing a developer.
+- Set the flat shipping fee charged at checkout (or set it to zero for free shipping).
+
+### Behind the scenes (things that just work, with no action needed from you)
+
+- When a customer pays, stock is reduced automatically and safely — even if two people try to buy the last item in the same second, only one of them succeeds.
+- Every paid order automatically emails: (1) an order confirmation to the customer, and (2) a "you got a new order" alert to you.
+- All passwords (yours and customers') are stored in scrambled, unreadable form — never as plain text.
+- The site has already been checked and it builds/compiles with no errors.
+
+---
+
+## 2. What you need to provide before this can go live
+
+None of these require programming. They are business/account tasks. Nothing on the site will work for real customers until these are done.
+
+| # | What | Why it's needed | Where to get it |
+|---|---|---|---|
+| 1 | **A hosting account** | Something has to actually run the website 24/7 | Free to start — [vercel.com](https://vercel.com) (see Section 4) |
+| 2 | **A database** | Stores your products, orders, and customer accounts | Free to start — created inside Vercel or at [neon.com](https://neon.com) (see Section 4) |
+| 3 | **A Stripe account** | Lets you legally and securely accept card payments | Free to create — [stripe.com](https://stripe.com) (see Section 5) |
+| 4 | **A Resend account** | Sends order-confirmation and shipping emails to customers | Free to start — [resend.com](https://resend.com) (see Section 6) |
+| 5 | **Real product photography** | The current photos are stock placeholder images, not your actual jewelry | You provide; see Section 7 for exactly where files go |
+| 6 | **Your policies in writing** | Shipping cost/region, return window, and any certification claims (e.g. hallmark, gemstone certificates) — the current text is generic placeholder copy and must reflect what's actually true for your business | You provide; entered by you in the admin panel, Section 8 |
+| 7 | *(Optional)* **A domain name** | So the site is `www.yourbrand.com` instead of a `vercel.app` address | Any registrar (GoDaddy, Namecheap, or buy directly through Vercel) |
+
+**Important honesty note:** never enter certification/hallmark claims (e.g. a specific gemological lab's name) unless it's actually true for your pieces — the site's existing copy was written as a generic placeholder specifically so nothing false gets published by accident.
+
+---
+
+## 3. Glossary
+
+Skip this section if the words below already make sense to you.
+
+- **Repository ("repo")**: the folder of code you now have access to on GitHub. Think of it as the master blueprint of the website.
+- **Deploy**: the act of taking the code from the repository and making it live on the internet, at a real URL people can visit.
+- **Environment variable**: a private setting (like a password or API key) that the website reads when it starts up. These are never written into the code itself — you enter them separately in your hosting dashboard, so they stay private even though the code is public.
+- **API key**: a long, secret password-like string that proves to another company's service (Stripe, Resend) that requests are really coming from your website. Treat it like a password — never share it or post it publicly.
+- **Database**: where all your live data lives — every product, every order, every customer account. Separate from the code.
+- **Webhook**: a way for Stripe to notify your website the instant a payment succeeds, so an order gets created even if the customer closes their browser tab right after paying.
+- **Admin panel**: the private, password-protected dashboard (at `yourdomain.com/admin`) where you manage the store.
+
+---
+
+## 4. Step-by-step: deploying the website
+
+You'll do this once. After it's live, updating products/content happens through the admin panel — you won't need to repeat these steps unless the underlying code changes.
+
+### 4.1 Create a Vercel account
+
+1. Go to [vercel.com](https://vercel.com) and sign up — choose **"Continue with GitHub"** and log in with the same GitHub account that has access to this repository. This lets Vercel read your code directly.
+
+### 4.2 Import the project
+
+1. On the Vercel dashboard, click **"Add New…" → "Project"**.
+2. Find this repository in the list (search its name if needed) and click **"Import"**.
+3. Vercel will detect it's a Next.js project automatically — you don't need to change the build settings.
+4. **Don't click "Deploy" yet** — first expand **"Environment Variables"** on this same screen and continue to step 4.4 below.
+
+### 4.3 Create the database
+
+1. Open a **second browser tab** and go to [neon.com](https://neon.com) (a well-known free Postgres database host that plugs cleanly into Vercel). Sign up, create a new project, and name it anything (e.g. "vesper-store").
+2. On the project's dashboard, find the **"Connection string"** — a line of text that starts with `postgresql://`. Click to copy it in full.
+   - *(Alternative: inside the Vercel project you're creating, there is a "Storage" tab where you can add a "Postgres" database directly from Vercel itself — either option works. If you use Vercel's own Postgres, it will offer to fill in `DATABASE_URL` for you automatically.)*
+
+### 4.4 Fill in the environment variables
+
+Back in the Vercel import screen from step 4.2, add each of the following under **"Environment Variables"**. For each one, type the **name** exactly as shown (left column) and paste the **value** you're providing.
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | The `postgresql://...` connection string you copied in step 4.3 |
+| `ADMIN_EMAIL` | The email address **you** will use to log into `/admin` — pick anything, e.g. `owner@yourbrand.com` |
+| `ADMIN_PASSWORD` | A strong password **you** choose for admin login. Write it down somewhere safe — there is no "forgot password" for this account. |
+| `AUTH_SECRET` | A random secret that keeps login sessions secure. Generate one at [generate-secret.vercel.app/32](https://generate-secret.vercel.app/32) and paste the result here. |
+| `NEXT_PUBLIC_SITE_URL` | Your site's address. Vercel will show you this after the first deploy (something like `https://your-project.vercel.app`) — you can deploy once with a placeholder, then come back and correct it once you know the real address (see step 4.6). |
+| `STRIPE_SECRET_KEY` | From Section 5 below. Can be left blank for now and added later — the site works fine without it, just without payments. |
+| `STRIPE_WEBHOOK_SECRET` | From Section 5 below. Same as above — safe to add later. |
+| `RESEND_API_KEY` | From Section 6 below. Safe to add later — without it, order emails simply don't get sent yet. |
+| `RESEND_FROM_EMAIL` | e.g. `VESPER <orders@yourbrand.com>` — see Section 6 |
+| `OWNER_EMAIL` | The email address where you want to receive "new order" alerts |
+| `PASSWORD_RESET_TOKEN_TTL_MINUTES` | `60` (leave as-is — this is a technical timing setting, not a business decision) |
+| `EMAIL_VERIFICATION_TOKEN_TTL_MINUTES` | `1440` (leave as-is) |
+
+You can leave the Stripe and Resend rows blank the very first time and add them later — nothing breaks. Every other row is required.
+
+### 4.5 Deploy
+
+1. Click **"Deploy"**. Wait a few minutes — Vercel is building and launching the site.
+2. When it finishes, click **"Visit"** to see your live (but empty) website.
+
+### 4.6 Fix the site URL and create the database tables
+
+The database you connected in step 4.3 is currently empty — it has no tables yet, and no products. This is the **one and only step in this whole guide that needs a computer terminal.**
+
+1. **Install Node.js** (a free program that lets your computer run this project's setup scripts): go to [nodejs.org](https://nodejs.org) and download the version marked **"LTS"**. Run the installer, clicking "Next" through the defaults.
+2. **Download this project's code to your computer**: on the GitHub repository page, click the green **"Code"** button → **"Download ZIP"** → unzip it somewhere easy to find, like your Desktop.
+3. **Open a terminal**:
+   - **On Mac**: open the "Terminal" app (search for it with Spotlight, ⌘+Space).
+   - **On Windows**: open "Command Prompt" or "PowerShell" (search in the Start menu).
+4. Navigate into the unzipped folder. Type `cd ` (with a trailing space), then drag the unzipped folder into the terminal window, and press Enter. It should now show the folder's name.
+5. Copy-paste each of these lines one at a time, pressing Enter after each and waiting for it to finish:
+   ```
+   npm install
+   ```
+6. Create a file named exactly `.env` inside that same folder (copy `.env.example` and rename the copy to `.env`), and paste in it **only** this one line, using the same database connection string from step 4.3:
+   ```
+   DATABASE_URL="paste-your-postgresql-connection-string-here"
+   ```
+7. Run:
+   ```
+   npx prisma db push
+   ```
+   This creates all the empty tables (products, orders, customers, etc.) in your database. You'll see a success message.
+8. Run:
+   ```
+   npm run db:seed
+   ```
+   This loads ten example jewelry pieces so the site isn't empty. Once you add your own real products through the admin panel, you can edit or delete these examples — see Section 8.
+9. Back in Vercel, open your project → **Settings → Environment Variables**, and correct `NEXT_PUBLIC_SITE_URL` to your actual live address (shown at the top of your Vercel project page, or your custom domain if you added one). Then go to the **"Deployments"** tab and click **"Redeploy"** on the latest deployment so the corrected address takes effect.
+
+Your site is now live with real, working products. Visit `yoursite.com/admin` and log in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` you set in step 4.4.
+
+### 4.7 (Optional) Add your own domain name
+
+1. In your Vercel project, go to **Settings → Domains** and enter your domain (e.g. `vesperjewelry.com`).
+2. Vercel shows you 1–2 DNS records to add at wherever you bought the domain (GoDaddy, Namecheap, etc.) — each registrar has its own "DNS settings" page where these get pasted in. This part varies by registrar; Vercel's on-screen instructions are specific to your exact domain and are the most reliable guide at that point.
+3. Domains typically go live within a few minutes to a few hours.
+
+---
+
+## 5. Step-by-step: connecting Stripe (payments)
+
+Do this whenever you're ready to accept real payments — it can be done well after the site is already live.
+
+1. Go to [stripe.com](https://stripe.com) and create an account. Stripe will ask for business details (bank account, business type, etc.) — this is required by law for anyone processing card payments, and is Stripe's process, not this website's.
+2. While your account is still in **"Test mode"** (a toggle in the top-right of the Stripe dashboard), go to **Developers → API keys**. Copy the **"Secret key"** (starts with `sk_test_...`).
+3. In Vercel, go to your project → **Settings → Environment Variables**, add/edit `STRIPE_SECRET_KEY` with that value, then redeploy (Deployments tab → Redeploy).
+4. Still in test mode, place a test order on your live site using Stripe's official test card number: `4242 4242 4242 4242`, any future expiry date, any 3-digit CVC. Confirm the order appears under **Admin → Orders**.
+5. Set up the webhook (this is what tells your website "the payment really went through"):
+   - In Stripe, go to **Developers → Webhooks → Add endpoint**.
+   - Endpoint URL: `https://yoursite.com/api/stripe/webhook` (your real domain).
+   - Select the event `checkout.session.completed`.
+   - After creating it, Stripe shows a **"Signing secret"** (starts with `whsec_...`) — copy it into Vercel as `STRIPE_WEBHOOK_SECRET`, then redeploy.
+6. When you're ready for *real* money: in Stripe, switch off "Test mode" (top-right toggle), then repeat steps 2–5 using the **live** keys instead of the test ones (Stripe keeps the two completely separate). Do one final real purchase yourself (e.g. your cheapest item) to confirm everything works end to end before announcing the store is open.
+
+---
+
+## 6. Step-by-step: connecting Resend (order emails)
+
+1. Go to [resend.com](https://resend.com) and create a free account.
+2. Go to **Domains** and add your own domain (e.g. `yourbrand.com`). Resend will show 2–3 DNS records to add at your domain registrar, similar to step 4.7 above — this proves you own the domain and stops your emails from landing in spam. This can take up to 24 hours to verify.
+3. Go to **API Keys → Create API Key**, name it anything (e.g. "vesper-live"), and copy the key (starts with `re_...`).
+4. In Vercel, set:
+   - `RESEND_API_KEY` = the key you just copied
+   - `RESEND_FROM_EMAIL` = `YourBrand <orders@yourbrand.com>` (must use the domain you verified in step 2)
+   - `OWNER_EMAIL` = the inbox where you want new-order alerts sent (this can be any email address — Gmail, Outlook, etc. — it doesn't need to match the verified domain)
+5. Redeploy, then place a test order to confirm the confirmation email actually arrives.
+
+**Until you complete this section**, the site still works completely normally — order emails are simply skipped rather than sent. Nothing breaks; customers just won't get an email receipt yet.
+
+---
+
+## 7. Adding your real product photos
+
+The site currently ships with **placeholder stock photography** (licensed, free-to-use images) so the layout can be previewed — none of it is your actual jewelry, and it must be replaced before real customers see the site.
+
+1. Take clean, well-lit photos of each piece (square or portrait orientation works best with this design).
+2. Log into `/admin`, go to **Products**, open a piece (or create a new one), and use the image picker to upload your photo — it replaces the placeholder directly, with no coding involved.
+3. Repeat for every product. Delete or unpublish any of the ten example products you don't want to keep (Section 4.6, step 8).
+
+---
+
+## 8. Using the admin panel day to day
+
+Visit `yoursite.com/admin` and log in with the email/password you set as `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+- **Dashboard** — a quick view of recent orders and any product running low on stock.
+- **Products** — add new pieces, edit existing ones, toggle "published" (visible to customers) on/off, mark something "Sold," and set stock per size/length.
+- **Orders** — see every order, filter by status, open one to see the buyer's shipping address and items. Mark an order **"Shipped"** and enter a tracking number/carrier to automatically email the customer their tracking info.
+- **Content** — edit the wording of your Atelier/brand story page, your Materials page, and your Shipping & Returns page. Changes appear on the live site immediately, no redeploy needed. **This is where you must replace the placeholder policy language with your real, true policies** before launch.
+- **Settings** — set your flat shipping fee (or `0` for free shipping).
+
+---
+
+## 9. What is deliberately NOT included
+
+These were intentional decisions, not missing work — nothing here is a bug:
+
+- **Discount codes, sales banners, "X people are viewing this" urgency messages** — deliberately excluded as a brand decision.
+- **Tax calculation** — no tax is added at checkout. Revisit this if/when your business is required to collect sales tax.
+- **Multiple currencies or live shipping-carrier rate quotes** — one flat shipping fee, one currency (EUR by default; can be changed by a developer if needed).
+- **Customer reviews/ratings** — intentionally left out rather than risk fabricated reviews; only add this later with a real review system if you decide to.
+- **Multiple admin logins** — there is exactly one admin account by design (yours). Adding more admins would need a developer.
+- **Automatic refunds** — refunds are issued from your Stripe dashboard directly; then you update the order's status in `/admin` to match.
+- **Rate limiting on login/signup** — a technical safeguard against automated abuse of the login and password-reset forms. Not a problem at normal traffic levels, but worth asking a developer to add before you expect high traffic.
+
+---
+
+## 10. If something goes wrong
+
+- **The site shows an error page**: in your Vercel project, click the **"Deployments"** tab, open the latest one, and check the **"Logs"** — the most recent error message is usually near the bottom and self-explanatory (e.g. "DATABASE_URL is not set").
+- **A payment didn't show up as an order**: in Stripe, go to **Developers → Webhooks**, click your endpoint, and check for failed delivery attempts — this usually means `STRIPE_WEBHOOK_SECRET` in Vercel doesn't match the one Stripe generated.
+- **Emails aren't arriving**: check **Resend → Emails** in the Resend dashboard — it shows every attempted send and the reason for any failure (commonly: domain not yet verified).
+- **You changed an environment variable and nothing changed**: environment variable edits require a **redeploy** to take effect — Vercel project → Deployments → "..." menu on the latest deployment → **Redeploy**.
+- For anything beyond this document, the codebase was built and is documented for a developer to pick up — hand this repository to any web developer familiar with Next.js, and they'll have everything they need in the code comments and file structure.

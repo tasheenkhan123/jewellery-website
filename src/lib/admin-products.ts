@@ -2,7 +2,7 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
-import type { Category, VariantType } from "@/lib/store";
+import { ProductStatus, type Category, type VariantType } from "@/generated/prisma/enums";
 
 /** All products regardless of publish status — for the admin list/edit views. */
 export function listAllProducts() {
@@ -35,7 +35,7 @@ export type ProductInput = {
   basePriceCents: number;
   image: string;
   variantType: VariantType;
-  status: "draft" | "published";
+  status: ProductStatus;
   soldOut: boolean;
   variants: VariantInput[];
 };
@@ -126,7 +126,7 @@ export async function deleteProduct(id: string) {
 export async function setProductPublished(id: string, published: boolean) {
   return prisma.product.update({
     where: { id },
-    data: { status: published ? "published" : "draft" },
+    data: { status: published ? ProductStatus.published : ProductStatus.draft },
   });
 }
 

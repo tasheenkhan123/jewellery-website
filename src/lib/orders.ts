@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { FulfillmentStatus, PaymentStatus, ProductStatus } from "@/generated/prisma/enums";
 
 export function generateOrderNumber(): string {
   const time = Date.now().toString(36).toUpperCase();
@@ -57,8 +58,8 @@ export async function createOrderFromCheckoutSession(input: CreateOrderInput) {
         subtotal: input.subtotal,
         shippingAmount: input.shippingAmount,
         total: input.total,
-        paymentStatus: "paid",
-        fulfillmentStatus: "Paid",
+        paymentStatus: PaymentStatus.paid,
+        fulfillmentStatus: FulfillmentStatus.Paid,
         stripeSessionId: input.stripeSessionId,
         lineItems: {
           create: input.lineItems.map((li) => ({
@@ -111,9 +112,10 @@ export function getOrdersByUserId(userId: string) {
   });
 }
 
-export function listOrders(status?: string) {
+/** All orders, or only those with the given fulfillment status. */
+export function listOrders(status?: FulfillmentStatus) {
   return prisma.order.findMany({
-    where: status && status !== "all" ? { fulfillmentStatus: status } : undefined,
+    where: status ? { fulfillmentStatus: status } : undefined,
     include: { lineItems: true },
     orderBy: { createdAt: "desc" },
   });
@@ -130,18 +132,18 @@ export function recentOrders(limit = 10) {
 export async function markOrderShipped(id: string, trackingNumber: string, carrier: string) {
   return prisma.order.update({
     where: { id },
-    data: { fulfillmentStatus: "Shipped", trackingNumber, carrier },
+    data: { fulfillmentStatus: FulfillmentStatus.Shipped, trackingNumber, carrier },
   });
 }
 
-export async function setOrderFulfillmentStatus(id: string, status: string) {
+export async function setOrderFulfillmentStatus(id: string, status: FulfillmentStatus) {
   return prisma.order.update({ where: { id }, data: { fulfillmentStatus: status } });
 }
 
 /** Published-product variants at or below the low-stock threshold, for the dashboard. */
 export async function lowStockVariants(threshold = 2) {
   const variants = await prisma.variant.findMany({
-    where: { stockQty: { lte: threshold }, product: { status: "published" } },
+    where: { stockQty: { lte: threshold }, product: { status: ProductStatus.published } },
     include: { product: true },
     orderBy: { stockQty: "asc" },
   });

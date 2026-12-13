@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireAdminSession } from "@/lib/admin-guard";
 import { listOrders } from "@/lib/orders";
+import { FulfillmentStatus } from "@/generated/prisma/enums";
+import { isEnumValue } from "@/lib/enums";
 
 export const metadata = { title: "Orders — VESPER Admin" };
 
@@ -8,7 +10,7 @@ function formatPrice(cents: number) {
   return `€${(cents / 100).toLocaleString("en-IE")}`;
 }
 
-const STATUSES = ["all", "Paid", "Shipped", "Delivered", "Cancelled"];
+const STATUSES = ["all", ...Object.values(FulfillmentStatus)] as const;
 
 export default async function AdminOrdersPage({
   searchParams,
@@ -17,8 +19,9 @@ export default async function AdminOrdersPage({
 }) {
   await requireAdminSession();
   const { status } = await searchParams;
-  const active = STATUSES.includes(status ?? "all") ? (status ?? "all") : "all";
-  const orders = await listOrders(active);
+  const filter = isEnumValue(FulfillmentStatus, status) ? status : undefined;
+  const active = filter ?? "all";
+  const orders = await listOrders(filter);
 
   return (
     <>

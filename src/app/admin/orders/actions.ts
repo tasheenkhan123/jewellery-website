@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requireAdminSession } from "@/lib/admin-guard";
 import { markOrderShipped, setOrderFulfillmentStatus, getOrder } from "@/lib/orders";
 import { sendShippedEmail } from "@/lib/email";
+import { FulfillmentStatus } from "@/generated/prisma/enums";
+import { isEnumValue } from "@/lib/enums";
 
 export async function markShippedAction(orderId: string, formData: FormData) {
   await requireAdminSession();
@@ -26,12 +28,10 @@ export async function markShippedAction(orderId: string, formData: FormData) {
   revalidatePath("/admin");
 }
 
-const ALLOWED_STATUSES = new Set(["Paid", "Shipped", "Delivered", "Cancelled"]);
-
 export async function setStatusAction(orderId: string, formData: FormData) {
   await requireAdminSession();
-  const status = String(formData.get("status") ?? "");
-  if (!ALLOWED_STATUSES.has(status)) return;
+  const status = formData.get("status");
+  if (!isEnumValue(FulfillmentStatus, status)) return;
   const existing = await getOrder(orderId);
   if (!existing) return;
   await setOrderFulfillmentStatus(orderId, status);

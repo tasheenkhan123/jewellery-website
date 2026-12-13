@@ -1,12 +1,12 @@
-export type Category = "rings" | "necklaces" | "earrings";
+// Allowed values come from the Prisma schema enums (type-only import: no runtime code).
+export type { Category, VariantType } from "@/generated/prisma/enums";
+import type { Category, VariantType } from "@/generated/prisma/enums";
 
 export type Variant = {
   id: string;
   label: string;
   stock: number;
 };
-
-export type VariantType = "ring_size" | "chain_length" | "default";
 
 export type Product = {
   slug: string;

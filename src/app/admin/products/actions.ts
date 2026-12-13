@@ -12,7 +12,8 @@ import {
   type ProductInput,
   type VariantInput,
 } from "@/lib/admin-products";
-import type { Category, VariantType } from "@/lib/store";
+import { Category, ProductStatus, VariantType } from "@/generated/prisma/enums";
+import { isEnumValue } from "@/lib/enums";
 
 function parseVariants(raw: FormDataEntryValue | null): VariantInput[] {
   if (typeof raw !== "string" || !raw.trim()) return [];
@@ -35,17 +36,22 @@ function parseVariants(raw: FormDataEntryValue | null): VariantInput[] {
 }
 
 function readProductForm(formData: FormData): ProductInput {
+  // Form values are plain strings; check them against the enums instead of casting.
+  const category = formData.get("category");
+  const variantType = formData.get("variantType");
+  if (!isEnumValue(Category, category)) throw new Error("Invalid category");
+  if (!isEnumValue(VariantType, variantType)) throw new Error("Invalid variant type");
   const basePriceEur = Number(formData.get("basePrice"));
   return {
     slug: String(formData.get("slug") ?? "").trim(),
     caseNo: String(formData.get("caseNo") ?? "").trim(),
     name: String(formData.get("name") ?? "").trim(),
-    category: String(formData.get("category") ?? "rings") as Category,
+    category,
     description: String(formData.get("description") ?? "").trim(),
     basePriceCents: Math.round((Number.isFinite(basePriceEur) ? basePriceEur : 0) * 100),
     image: String(formData.get("image") ?? "").trim(),
-    variantType: String(formData.get("variantType") ?? "default") as VariantType,
-    status: (formData.get("status") === "published" ? "published" : "draft") as "draft" | "published",
+    variantType,
+    status: formData.get("status") === ProductStatus.published ? ProductStatus.published : ProductStatus.draft,
     soldOut: formData.get("soldOut") === "on",
     variants: parseVariants(formData.get("variantsJson")),
   };

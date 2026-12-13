@@ -9,6 +9,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { ProductStatus } from "../src/generated/prisma/enums";
 import { products as catalogProducts } from "../src/data/catalog";
 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set — see .env.example");
@@ -34,7 +35,7 @@ async function seedProducts() {
         basePrice: toCents(p.price),
         image: p.image,
         variantType: p.variantType,
-        status: "published",
+        status: ProductStatus.published,
         soldOut: Boolean(p.soldOut),
         variants: {
           create: p.variants.map((v) => ({

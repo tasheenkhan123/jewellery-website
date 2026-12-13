@@ -1,8 +1,7 @@
 // VESPER — Prisma schema
 // Postgres in every environment (see DATABASE_URL in .env / .env.example).
-// Lifecycle/status fields below are plain Strings with the allowed values
-// documented inline (kept from an earlier SQLite-compatible version);
-// application code is the source of truth for validating them.
+// Lifecycle/status fields are Postgres enums (see the enum blocks below), so
+// the database itself rejects values outside the allowed set.
 
 generator client {
   provider = "prisma-client"
@@ -13,79 +12,107 @@ datasource db {
   provider = "postgresql"
 }
 
-/// category: "rings" | "necklaces" | "earrings"
-/// status: "draft" | "published"
+enum ProductStatus {
+  draft
+  published
+}
+
+enum Category {
+  rings
+  necklaces
+  earrings
+}
+
+enum VariantType {
+  ring_size
+  chain_length
+  default
+}
+
+/// Payment state, set by the Stripe webhook.
+enum PaymentStatus {
+  pending
+  paid
+  failed
+}
+
+/// Fulfillment state, set by the admin. Capitalised because these exact
+/// values are shown in the UI and used in /admin/orders?status= URLs.
+enum FulfillmentStatus {
+  Paid
+  Shipped
+  Delivered
+  Cancelled
+}
+
 model Product {
-  id          String   @id @default(cuid())
-  slug        String   @unique
+  id          String        @id @default(cuid())
+  slug        String        @unique
   caseNo      String
   name        String
-  category    String
+  category    Category
   description String
   basePrice   Int // stored in EUR cents (e.g. 98000 = €980)
   image       String // path under /photos
-  variantType String // "ring_size" | "chain_length" | "default"
-  status      String   @default("draft")
-  soldOut     Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  variantType VariantType
+  status      ProductStatus @default(draft)
+  soldOut     Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   variants      Variant[]
   lineItems     OrderLineItem[]
   wishlistItems WishlistItem[]
 }
 
-/// type: "ring_size" | "chain_length" | "default"
 model Variant {
-  id        String @id @default(cuid())
+  id        String      @id @default(cuid())
   productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  type      String
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type      VariantType
   label     String // e.g. "US 7", "18\"", "One Size"
   value     String // e.g. "7", "18", "one-size" — matches catalog Variant.id
-  stockQty  Int    @default(0)
+  stockQty  Int         @default(0)
 
   lineItems OrderLineItem[]
 
   @@unique([productId, value])
 }
 
-/// paymentStatus: "pending" | "paid" | "failed"
-/// fulfillmentStatus: "Paid" | "Shipped" | "Delivered" | "Cancelled"
 model Order {
-  id                String   @id @default(cuid())
-  number            String   @unique
+  id                String            @id @default(cuid())
+  number            String            @unique
   userId            String?
-  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   buyerEmail        String
   shippingName      String?
   shippingAddress   String? // JSON-encoded Stripe address object
   subtotal          Int // EUR cents
   shippingAmount    Int // EUR cents
   total             Int // EUR cents
-  paymentStatus     String   @default("pending")
-  fulfillmentStatus String   @default("Paid")
+  paymentStatus     PaymentStatus     @default(pending)
+  fulfillmentStatus FulfillmentStatus @default(Paid)
   trackingNumber    String?
   carrier           String?
-  stripeSessionId   String?  @unique
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  stripeSessionId   String?           @unique
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   lineItems OrderLineItem[]
 }
 
 model OrderLineItem {
-  id                   String  @id @default(cuid())
+  id                   String   @id @default(cuid())
   orderId              String
-  order                Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order                Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId            String?
-  product               Product? @relation(fields: [productId], references: [id])
+  product              Product? @relation(fields: [productId], references: [id])
   variantId            String?
-  variant               Variant? @relation(fields: [variantId], references: [id])
-  nameSnapshot          String
-  variantLabelSnapshot  String?
-  priceSnapshot         Int // EUR cents, at time of purchase
-  qty                   Int
+  variant              Variant? @relation(fields: [variantId], references: [id])
+  nameSnapshot         String
+  variantLabelSnapshot String?
+  priceSnapshot        Int // EUR cents, at time of purchase
+  qty                  Int
 }
 
 model ContentPage {
@@ -114,9 +141,9 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  orders            Order[]
-  wishlistItems     WishlistItem[]
-  resetTokens       PasswordResetToken[]
+  orders             Order[]
+  wishlistItems      WishlistItem[]
+  resetTokens        PasswordResetToken[]
   verificationTokens EmailVerificationToken[]
 }
 

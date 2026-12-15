@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // A tiny in-memory fake of the Prisma client.
 //
 // It only implements the calls createOrderFromCheckoutSession makes:
-//   $transaction, order.findUnique, order.create, variant.findUnique, variant.update.
+//   $transaction, order.findUnique/create/update, variant.updateMany.
 // `vi.hoisted` is needed because vi.mock() is moved to the top of the file, above
 // normal variables, so anything the mock uses must be created in a hoisted block.
 // ---------------------------------------------------------------------------
@@ -28,17 +28,33 @@ const fake = vi.hoisted(() => {
         db.orders.push(order);
         return order;
       },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const order = db.orders.find((o) => o.id === where.id)!;
+        Object.assign(order, data);
+        return order;
+      },
     },
     variant: {
-      findUnique: async ({ where }: { where: { id: string } }) => db.variants.get(where.id) ?? null,
-      update: async ({ where, data }: { where: { id: string }; data: { stockQty: number } }) => {
-        const variant = db.variants.get(where.id)!;
-        variant.stockQty = data.stockQty;
-        return variant;
+      // Mimics the atomic conditional update:
+      //   UPDATE ... SET stockQty = stockQty - n WHERE id = ? AND stockQty >= n
+      // Returns how many rows matched (0 or 1), like Prisma's updateMany.
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; stockQty: { gte: number } };
+        data: { stockQty: { decrement: number } };
+      }) => {
+        const variant = db.variants.get(where.id);
+        if (!variant || variant.stockQty < where.stockQty.gte) return { count: 0 };
+        variant.stockQty -= data.stockQty.decrement;
+        return { count: 1 };
       },
     },
     // A real transaction would roll back on error. The fake just runs the callback
     // with the same client, which is enough to test the "already exists?" logic.
+    // It runs calls one after another, so it can't show a race: that is what
+    // orders.int.test.ts (real Postgres) is for.
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(client),
   };
 
@@ -111,5 +127,28 @@ describe("createOrderFromCheckoutSession", () => {
 
     expect(fake.db.orders).toHaveLength(2);
     expect(fake.db.variants.get("var_ring_7")!.stockQty).toBe(3);
+  });
+
+  it("not enough stock -> order still recorded (it was paid), marked NeedsRefund, stock never negative", async () => {
+    const result = await createOrderFromCheckoutSession(checkoutInput("cs_test_short", 6)); // only 5 in stock
+
+    expect(result.created).toBe(true);
+    expect(result.order).toMatchObject({ paymentStatus: "paid", fulfillmentStatus: "NeedsRefund" });
+    expect(result.shortLines).toHaveLength(1);
+    expect(fake.db.orders).toHaveLength(1);
+    expect(fake.db.variants.get("var_ring_7")!.stockQty).toBe(5); // untouched, not clamped to 0
+  });
+
+  it("one short line in a multi-item order -> other lines keep their stock, order NeedsRefund", async () => {
+    fake.db.variants.set("var_chain_18", { id: "var_chain_18", stockQty: 0 });
+    const input = checkoutInput("cs_test_mixed", 1);
+    input.lineItems.push({ ...input.lineItems[0], variantId: "var_chain_18", nameSnapshot: "Test Chain" });
+
+    const result = await createOrderFromCheckoutSession(input);
+
+    expect(result.order).toMatchObject({ fulfillmentStatus: "NeedsRefund" });
+    expect(result.shortLines.map((li) => li.variantId)).toEqual(["var_chain_18"]);
+    expect(fake.db.variants.get("var_ring_7")!.stockQty).toBe(4); // the ring was still taken
+    expect(fake.db.variants.get("var_chain_18")!.stockQty).toBe(0);
   });
 });

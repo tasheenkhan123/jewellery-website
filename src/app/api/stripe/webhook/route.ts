@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
   const shippingName = shippingDetails?.name ?? session.customer_details?.name ?? null;
   const shippingAddress = shippingDetails?.address ?? session.customer_details?.address ?? null;
 
-  const { order, created } = await createOrderFromCheckoutSession({
+  const { order, created, shortLines } = await createOrderFromCheckoutSession({
     stripeSessionId: session.id,
     userId,
     buyerEmail,
@@ -130,7 +130,10 @@ export async function POST(request: NextRequest) {
       shippingCents: shippingAmount,
       totalCents: total,
     };
-    await Promise.all([sendOrderConfirmation(emailPayload), sendOwnerAlert(emailPayload)]);
+    await Promise.all([
+      sendOrderConfirmation(emailPayload),
+      sendOwnerAlert({ ...emailPayload, needsRefund: shortLines.length > 0 }),
+    ]);
   }
 
   return NextResponse.json({ received: true });

@@ -31,24 +31,30 @@ export type CreateOrderInput = {
 };
 
 /**
- * Creates the Order + OrderLineItems and decrements variant stock, all in
- * one transaction (FR-4.6/4.8). Idempotent on stripeSessionId so a retried
+ * Creates the Order + OrderLineItems and takes variant stock, all in one
+ * transaction (FR-4.6/4.8). Idempotent on stripeSessionId so a retried
  * webhook delivery never double-books an order (FR-4.7).
  *
- * Stock decrement is clamped at zero rather than rejected: by the time
- * Stripe confirms payment, money has already changed hands, so the order
- * must be recorded regardless of a stock race between checkout-session
- * creation and webhook delivery. A clamp-to-zero is logged loudly so the
- * admin can reconcile an oversold variant manually (out of scope: a stock
- * "hold" at session creation, which would need a background sweeper for
- * abandoned sessions).
+ * Stock is taken with one atomic conditional UPDATE per line:
+ *   UPDATE "Variant" SET "stockQty" = "stockQty" - qty
+ *   WHERE id = ? AND "stockQty" >= qty
+ * Postgres locks the row while it updates it, and a second buyer's UPDATE
+ * waits, then re-checks the WHERE against the new value. So two buyers of
+ * the last item can't both win (the old read-subtract-write could: both
+ * read 1, both wrote 0).
+ *
+ * If a line can't get its stock (0 rows updated), Stripe has already taken
+ * the money, so the order is still recorded, stock is left alone (never
+ * negative), and the order is marked NeedsRefund for the owner to refund.
+ * Stock already taken for the order's other lines stays taken: the owner
+ * can ship those and refund only the missing piece.
  */
 export async function createOrderFromCheckoutSession(input: CreateOrderInput) {
   return prisma.$transaction(async (tx) => {
     const existing = await tx.order.findUnique({ where: { stripeSessionId: input.stripeSessionId } });
-    if (existing) return { order: existing, created: false as const };
+    if (existing) return { order: existing, created: false as const, shortLines: [] };
 
-    const order = await tx.order.create({
+    let order = await tx.order.create({
       data: {
         number: generateOrderNumber(),
         userId: input.userId,
@@ -75,20 +81,36 @@ export async function createOrderFromCheckoutSession(input: CreateOrderInput) {
       include: { lineItems: true },
     });
 
-    for (const li of input.lineItems) {
+    // Take stock LAST: the UPDATE locks the variant row until COMMIT, so doing
+    // it at the end keeps that lock (and other buyers' wait) as short as possible.
+    // Lines are sorted by variant id so every transaction locks rows in the
+    // same order. Otherwise order A (ring, then chain) and order B (chain,
+    // then ring) could each hold one lock and wait for the other: a deadlock.
+    const shortLines: CreateOrderLineItem[] = [];
+    const byVariant = [...input.lineItems].sort((a, b) => (a.variantId ?? "").localeCompare(b.variantId ?? ""));
+    for (const li of byVariant) {
       if (!li.variantId) continue;
-      const variant = await tx.variant.findUnique({ where: { id: li.variantId } });
-      if (!variant) continue;
-      const nextStock = Math.max(0, variant.stockQty - li.qty);
-      if (variant.stockQty - li.qty < 0) {
-        console.warn(
-          `[orders] variant ${li.variantId} oversold on order ${order.number}: had ${variant.stockQty}, sold ${li.qty}. Clamped to 0.`
-        );
-      }
-      await tx.variant.update({ where: { id: li.variantId }, data: { stockQty: nextStock } });
+      const { count } = await tx.variant.updateMany({
+        where: { id: li.variantId, stockQty: { gte: li.qty } },
+        data: { stockQty: { decrement: li.qty } },
+      });
+      if (count === 0) shortLines.push(li);
     }
 
-    return { order, created: true as const };
+    if (shortLines.length > 0) {
+      order = await tx.order.update({
+        where: { id: order.id },
+        data: { fulfillmentStatus: FulfillmentStatus.NeedsRefund },
+        include: { lineItems: true },
+      });
+      for (const li of shortLines) {
+        console.error(
+          `[orders] order ${order.number} is short of stock for variant ${li.variantId} (wanted ${li.qty}). Marked NeedsRefund.`
+        );
+      }
+    }
+
+    return { order, created: true as const, shortLines };
   });
 }
 

@@ -47,7 +47,7 @@ A private, password-protected control panel only you can access. From it you can
 
 ### Behind the scenes (things that just work, with no action needed from you)
 
-- When a customer pays, stock is reduced automatically and safely — even if two people try to buy the last item in the same second, only one of them succeeds.
+- When a customer pays, stock is reduced automatically and safely: stock never goes below zero, and if two people pay for the last item in the same second, only one of them gets it. Stock is checked when checkout starts but only taken once payment succeeds, so the other person has already paid by then. Their order is still recorded, marked **NeedsRefund**, and your new-order email is titled "NEEDS REFUND" so you can refund them in Stripe.
 - Every paid order automatically emails: (1) an order confirmation to the customer, and (2) a "you got a new order" alert to you.
 - All passwords (yours and customers') are stored in scrambled, unreadable form — never as plain text.
 - The site has already been checked and it builds/compiles with no errors.

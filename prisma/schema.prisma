@@ -43,6 +43,9 @@ enum FulfillmentStatus {
   Shipped
   Delivered
   Cancelled
+  /// Paid, but stock ran out before the webhook could take it (lost a race
+  /// for the last item). The owner refunds it in Stripe by hand.
+  NeedsRefund
 }
 
 model Product {

@@ -19,6 +19,8 @@ export type OrderEmailPayload = {
   subtotalCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Set when stock ran out before the order could take it (owner alert only). */
+  needsRefund?: boolean;
 };
 
 export type ShippedEmailPayload = {
@@ -105,13 +107,19 @@ export async function sendOwnerAlert(order: OrderEmailPayload) {
     console.log("[email:not-configured] no OWNER_EMAIL/ADMIN_EMAIL set, skipping owner alert for", order.orderNumber);
     return;
   }
-  const subject = `New order — No. ${order.orderNumber}`;
+  const warning = order.needsRefund
+    ? "ACTION NEEDED: stock ran out before this paid order could take it. Refund the missing piece(s) in Stripe."
+    : "";
+  const subject = order.needsRefund
+    ? `NEEDS REFUND — order No. ${order.orderNumber}`
+    : `New order — No. ${order.orderNumber}`;
   const html = `
+    ${warning ? `<p><strong>${warning}</strong></p>` : ""}
     <p>New paid order from ${order.buyerEmail}.</p>
     <table>${lineItemsHtml(order.lineItems)}</table>
     <p>Total: ${formatEur(order.totalCents)}</p>
   `;
-  const text = `New paid order from ${order.buyerEmail}.\n\n${lineItemsText(order.lineItems)}\n\nTotal: ${formatEur(order.totalCents)}`;
+  const text = `${warning ? `${warning}\n\n` : ""}New paid order from ${order.buyerEmail}.\n\n${lineItemsText(order.lineItems)}\n\nTotal: ${formatEur(order.totalCents)}`;
   await send(to, subject, html, text);
 }
 

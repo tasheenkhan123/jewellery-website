@@ -18,6 +18,7 @@ You do not need to know how to code to follow this guide. Where a step requires 
 8. [Using the admin panel day to day](#8-using-the-admin-panel-day-to-day)
 9. [What is deliberately NOT included](#9-what-is-deliberately-not-included)
 10. [If something goes wrong](#10-if-something-goes-wrong)
+11. [For developers](#11-for-developers)
 
 ---
 
@@ -51,7 +52,7 @@ A private, password-protected control panel only you can access. From it you can
 - Every paid order automatically emails: (1) an order confirmation to the customer, and (2) a "you got a new order" alert to you.
 - All passwords (yours and customers') are stored in scrambled, unreadable form — never as plain text.
 - Login, sign-up and password-reset forms (including your admin login) are protected against automated password guessing: after 5 wrong tries in 15 minutes for the same email from the same place, the form says "Too many attempts" and asks the person to wait a few minutes. Someone guessing elsewhere can't lock a real customer out.
-- The site has already been checked and it builds/compiles with no errors.
+- The site has already been checked: it builds/compiles with no errors, and its automated tests pass (see Section 11.2).
 
 ---
 
@@ -148,7 +149,7 @@ The database you connected in step 4.3 is currently empty — it has no tables y
    ```
    npm install
    ```
-6. Create a file named exactly `.env` inside that same folder (copy `.env.example` and rename the copy to `.env`), and paste in it **only** this one line, using the same database connection string from step 4.3:
+6. Create a file named exactly `.env` inside that same folder (copy `.env.example` and rename the copy to `.env`). Open it and change **only** the `DATABASE_URL` line to the database connection string from step 4.3 (the other lines can stay as they are for this step):
    ```
    DATABASE_URL="paste-your-postgresql-connection-string-here"
    ```
@@ -211,8 +212,9 @@ Do this whenever you're ready to accept real payments — it can be done well af
 The site currently ships with **placeholder stock photography** (licensed, free-to-use images) so the layout can be previewed — none of it is your actual jewelry, and it must be replaced before real customers see the site.
 
 1. Take clean, well-lit photos of each piece (square or portrait orientation works best with this design).
-2. Log into `/admin`, go to **Products**, open a piece (or create a new one), and use the image picker to upload your photo — it replaces the placeholder directly, with no coding involved.
-3. Repeat for every product. Delete or unpublish any of the ten example products you don't want to keep (Section 4.6, step 8).
+2. Add the photo files to the `public/photos` folder of this repository. No terminal is needed: on the GitHub repository page, open `public/photos`, click **"Add file" → "Upload files"**, and drag your photos in. Vercel redeploys the site automatically a minute or two later.
+3. Log into `/admin`, go to **Products**, open a piece (or create a new one), and pick your new photo in the image picker. The picker shows every photo in `public/photos`; it can't upload new files itself, which is why step 2 comes first.
+4. Repeat for every product. Delete or unpublish any of the ten example products you don't want to keep (see Section 8).
 
 ---
 
@@ -237,7 +239,7 @@ These were intentional decisions, not missing work — nothing here is a bug:
 - **Multiple currencies or live shipping-carrier rate quotes** — one flat shipping fee, one currency (EUR by default; can be changed by a developer if needed).
 - **Customer reviews/ratings** — intentionally left out rather than risk fabricated reviews; only add this later with a real review system if you decide to.
 - **Multiple admin logins** — there is exactly one admin account by design (yours). Adding more admins would need a developer.
-- **Automatic refunds** — refunds are issued from your Stripe dashboard directly; then you update the order's status in `/admin` to match.
+- **Automatic refunds** — refunds are issued from your Stripe dashboard directly; then you update the order's status in `/admin` to match (for example, a **NeedsRefund** order becomes **Cancelled** once refunded).
 
 ---
 
@@ -247,4 +249,69 @@ These were intentional decisions, not missing work — nothing here is a bug:
 - **A payment didn't show up as an order**: in Stripe, go to **Developers → Webhooks**, click your endpoint, and check for failed delivery attempts — this usually means `STRIPE_WEBHOOK_SECRET` in Vercel doesn't match the one Stripe generated.
 - **Emails aren't arriving**: check **Resend → Emails** in the Resend dashboard — it shows every attempted send and the reason for any failure (commonly: domain not yet verified).
 - **You changed an environment variable and nothing changed**: environment variable edits require a **redeploy** to take effect — Vercel project → Deployments → "..." menu on the latest deployment → **Redeploy**.
-- For anything beyond this document, the codebase was built and is documented for a developer to pick up — hand this repository to any web developer familiar with Next.js, and they'll have everything they need in the code comments and file structure.
+- For anything beyond this document, the codebase was built and is documented for a developer to pick up — hand this repository to any web developer familiar with Next.js, and they'll have everything they need in the code comments, the file structure, and Section 11 below.
+
+---
+
+## 11. For developers
+
+This section is for a developer working on the code. Everything above stays true. This part covers running the project on your own machine, the tests, and two safety features worth knowing about before you change the order or login code.
+
+**Stack:** Next.js 16 (App Router), React 19, TypeScript, Prisma 7 on PostgreSQL, Stripe Checkout, Resend, Vitest. Next.js 16 has breaking changes (for example, middleware is now `src/proxy.ts`), so check `node_modules/next/dist/docs/` before using a Next.js API you remember from older versions.
+
+### 11.1 Run it locally
+
+1. Install Node.js 20 or newer, then:
+   ```
+   npm install
+   ```
+   This also runs `prisma generate`, which writes the typed database client to `src/generated/prisma` (gitignored).
+2. Copy `.env.example` to `.env` and fill it in. The file lists every setting the code reads, with fake values and a comment on each. `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AUTH_SECRET` and `NEXT_PUBLIC_SITE_URL` are required; Stripe and Resend can stay blank (checkout and emails are then switched off). `.env` is gitignored, so real secrets never reach GitHub.
+3. Database: a free [Neon](https://neon.com) project works well (pick the region closest to you and to your Vercel region). Use Neon's **direct** connection string (no `-pooler` in the host) for local work and schema changes; use the **pooled** one in Vercel.
+4. Create the tables and load the example data:
+   ```
+   npx prisma db push
+   npm run db:seed
+   ```
+   `db push` makes the database match `prisma/schema.prisma`. Run the seed only on an empty database. There is no `prisma/migrations` folder yet: schema changes are pushed. `prisma/sql/phase-1-enums.sql` is a one-off, already-applied script that converted old text columns to enums on an existing database; a fresh database doesn't need it.
+5. Start it:
+   ```
+   npm run dev
+   ```
+   The store is at `http://localhost:3000`, the admin panel at `http://localhost:3000/admin/login`.
+
+### 11.2 Tests
+
+```
+npm test            # unit tests: fast, offline, no database needed
+npm run test:watch  # same, re-runs on save
+npm run test:int    # integration tests against a real Postgres database
+npx tsc --noEmit    # type check
+```
+
+- **Unit tests** (`src/**/*.test.ts`) cover password hashing, order numbers, enum validation, order creation (including "the same Stripe payment arriving twice makes one order"), the rate limiter, and the login action. Prisma is replaced by a small in-memory fake, so they need no database and no secrets.
+- **Integration tests** (`src/**/*.int.test.ts`) prove the two concurrency fixes below on real Postgres, by firing simultaneous requests. They need `TEST_DATABASE_URL` in `.env`: a **separate** database the tests may write to, for example a Neon branch called `test`. The test config refuses to run if it points at the same host as `DATABASE_URL`, and the tests only delete the rows they created. `src/test/int-global-setup.ts` runs `prisma db push` on that database first. A sleeping Neon branch can fail the first run with `P1001: Can't reach database server`; run it again.
+
+### 11.3 How stock is taken (no overselling)
+
+Stock is checked when checkout starts but only taken in the Stripe webhook, once payment succeeds (`createOrderFromCheckoutSession` in `src/lib/orders.ts`). For each line it runs one atomic conditional update: "reduce `stockQty` by the quantity **only if** `stockQty >= quantity`", then checks how many rows changed. Two webhooks for the last item can't both succeed: the database runs them one at a time on that row. The buyer who loses still paid, so their order is saved with fulfillment status `NeedsRefund`, their stock line is left alone (never negative), and the owner's email subject starts with "NEEDS REFUND". Lines are updated in variant-id order so two orders never lock rows in opposite orders (no deadlocks).
+
+Don't change this back to "read stock, subtract in code, write it back": two requests at the same moment would both read the same number. `src/lib/orders.int.test.ts` shows that old version overselling and the current version not overselling.
+
+### 11.4 Rate limiting
+
+Customer login, admin login, sign-up and forgot-password are rate limited in their server actions using `src/lib/rate-limit.ts`. All the limits live in one `RATE_LIMITS` object (for example, customer login allows 5 tries per 15 minutes per IP + email, and 20 per IP). Counts are stored in the `RateLimit` table, not in memory, because on Vercel each serverless instance has its own memory. Each attempt is one atomic `upsert` (`INSERT ... ON CONFLICT DO UPDATE SET count = count + 1`), so simultaneous attempts can't slip past the limit. Keys are SHA-256 hashed, so the table holds no raw IPs or emails, and expired rows are cleaned up on about 1% of calls. The client IP comes from `x-forwarded-for`, which is safe on Vercel (it sets that header itself) but could be faked if self-hosted without a proxy that sets it.
+
+### 11.5 Where things live
+
+| Path | What |
+|---|---|
+| `prisma/schema.prisma` | All tables and enums (order statuses, categories, variant types) |
+| `src/app/` | Pages and server actions (storefront, `account`, `admin`, auth pages) |
+| `src/app/api/checkout/route.ts` | Creates the Stripe Checkout session |
+| `src/app/api/stripe/webhook/` | Verifies Stripe's signature, creates the order, sends emails |
+| `src/lib/orders.ts` | Order creation, stock update, admin order queries |
+| `src/lib/auth.ts`, `buyer-auth.ts`, `password.ts` | Signed session cookies, scrypt password hashing |
+| `src/lib/rate-limit.ts` | Rate limiter |
+| `src/proxy.ts` | Keeps `/admin` and `/account` behind a login |
+| `vitest.config.mts` | Test setup: `unit` and `int` projects |

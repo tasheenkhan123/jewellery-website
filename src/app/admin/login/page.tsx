@@ -1,13 +1,14 @@
 import { loginAction } from "./actions";
+import { tooManyAttemptsMessage } from "@/lib/rate-limit-message";
 
 export const metadata = { title: "Admin Login — VESPER" };
 
 export default async function AdminLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; wait?: string }>;
 }) {
-  const { error, next } = await searchParams;
+  const { error, next, wait } = await searchParams;
 
   return (
     <div className="admin-login">
@@ -21,7 +22,7 @@ export default async function AdminLoginPage({
 
         {error && (
           <p className="admin-msg admin-msg--error" role="alert">
-            Incorrect email or password.
+            {error === "rate" ? tooManyAttemptsMessage(wait) : "Incorrect email or password."}
           </p>
         )}
 

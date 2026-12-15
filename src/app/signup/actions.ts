@@ -12,6 +12,7 @@ import {
 } from "@/lib/buyer-auth";
 import { hashPassword } from "@/lib/password";
 import { issueVerificationEmail } from "@/lib/email-verification";
+import { RATE_LIMITS, getClientIp, hitRateLimit, waitMinutes } from "@/lib/rate-limit";
 
 function errorRedirect(code: string, next: string): never {
   redirect(`/signup?error=${code}${next !== "/account" ? `&next=${encodeURIComponent(next)}` : ""}`);
@@ -26,6 +27,11 @@ export async function signupAction(formData: FormData) {
 
   if (!email || password.length < 8) errorRedirect("weak", next);
   if (password !== confirmPassword) errorRedirect("mismatch", next);
+
+  // After the cheap form checks (a typo shouldn't use up an attempt), before the
+  // expensive and abusable part: the email lookup, password hashing, sending an email.
+  const limit = await hitRateLimit(RATE_LIMITS.signupPerIp, await getClientIp());
+  if (!limit.allowed) errorRedirect(`rate&wait=${waitMinutes(limit.retryAfterSeconds)}`, next);
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) errorRedirect("email_taken", next);

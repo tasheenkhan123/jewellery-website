@@ -1,13 +1,14 @@
 import { requestResetAction } from "./actions";
+import { tooManyAttemptsMessage } from "@/lib/rate-limit-message";
 
 export const metadata = { title: "Reset Password — VESPER" };
 
 export default async function ForgotPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sent?: string }>;
+  searchParams: Promise<{ sent?: string; error?: string; wait?: string }>;
 }) {
-  const { sent } = await searchParams;
+  const { sent, error, wait } = await searchParams;
 
   return (
     <div className="auth-shell">
@@ -18,6 +19,12 @@ export default async function ForgotPasswordPage({
             Reset password
           </h1>
         </div>
+
+        {error === "rate" && (
+          <p className="form-msg form-msg--error" role="alert">
+            {tooManyAttemptsMessage(wait)}
+          </p>
+        )}
 
         {sent ? (
           <p className="form-msg form-msg--ok" role="status">

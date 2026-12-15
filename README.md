@@ -50,6 +50,7 @@ A private, password-protected control panel only you can access. From it you can
 - When a customer pays, stock is reduced automatically and safely: stock never goes below zero, and if two people pay for the last item in the same second, only one of them gets it. Stock is checked when checkout starts but only taken once payment succeeds, so the other person has already paid by then. Their order is still recorded, marked **NeedsRefund**, and your new-order email is titled "NEEDS REFUND" so you can refund them in Stripe.
 - Every paid order automatically emails: (1) an order confirmation to the customer, and (2) a "you got a new order" alert to you.
 - All passwords (yours and customers') are stored in scrambled, unreadable form — never as plain text.
+- Login, sign-up and password-reset forms (including your admin login) are protected against automated password guessing: after 5 wrong tries in 15 minutes for the same email from the same place, the form says "Too many attempts" and asks the person to wait a few minutes. Someone guessing elsewhere can't lock a real customer out.
 - The site has already been checked and it builds/compiles with no errors.
 
 ---
@@ -237,7 +238,6 @@ These were intentional decisions, not missing work — nothing here is a bug:
 - **Customer reviews/ratings** — intentionally left out rather than risk fabricated reviews; only add this later with a real review system if you decide to.
 - **Multiple admin logins** — there is exactly one admin account by design (yours). Adding more admins would need a developer.
 - **Automatic refunds** — refunds are issued from your Stripe dashboard directly; then you update the order's status in `/admin` to match.
-- **Rate limiting on login/signup** — a technical safeguard against automated abuse of the login and password-reset forms. Not a problem at normal traffic levels, but worth asking a developer to add before you expect high traffic.
 
 ---
 

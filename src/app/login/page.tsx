@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { loginAction } from "./actions";
+import { tooManyAttemptsMessage } from "@/lib/rate-limit-message";
 
 export const metadata = { title: "Log In — VESPER" };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string; msg?: string; reset?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; msg?: string; reset?: string; wait?: string }>;
 }) {
-  const { error, next, msg, reset } = await searchParams;
+  const { error, next, msg, reset, wait } = await searchParams;
 
   return (
     <div className="auth-shell">
@@ -22,7 +23,7 @@ export default async function LoginPage({
 
         {error && (
           <p className="form-msg form-msg--error" role="alert">
-            Incorrect email or password.
+            {error === "rate" ? tooManyAttemptsMessage(wait) : "Incorrect email or password."}
           </p>
         )}
         {!error && msg === "keep" && (

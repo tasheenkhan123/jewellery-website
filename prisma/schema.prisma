@@ -188,3 +188,16 @@ model WishlistItem {
 
   @@unique([userId, productId])
 }
+
+/// Rate-limit counters for the auth forms (login, signup, forgot password, admin
+/// login). One row per (rule, who, fixed time window). The id packs all three, e.g.
+/// "login:ip+email:<sha256 of key>:<window start ms>", so the counter is one atomic
+/// upsert: INSERT ... ON CONFLICT (id) DO UPDATE SET count = count + 1.
+/// Rows are useless once expiresAt passes and get deleted now and then.
+model RateLimit {
+  id        String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
